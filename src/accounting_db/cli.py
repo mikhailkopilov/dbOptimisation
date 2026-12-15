@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Annotated
 
@@ -21,7 +22,12 @@ from accounting_db.services.optimizer import (
     reject_proposal,
     scan,
 )
-from accounting_db.services.reporting import audit_events, data_quality_summary, search_records
+from accounting_db.services.reporting import (
+    audit_events,
+    data_quality_summary,
+    get_record_detail,
+    search_records,
+)
 from accounting_db.services.seed import seed_database
 from accounting_db.services.validation import validate_records
 
@@ -250,23 +256,48 @@ def validate(ctx: typer.Context) -> None:
     )
 
 
+def _parse_iso_date(value: str | None, option_name: str) -> date | None:
+    if value is None:
+        return None
+    try:
+        return date.fromisoformat(value.strip())
+    except ValueError as exc:
+        raise ValueError(f"{option_name} must use YYYY-MM-DD format.") from exc
+
+
 @records_app.command("search")
 def records_search(
     ctx: typer.Context,
-    query: str,
+    query: Annotated[str, typer.Argument(help="Optional search text across raw and normalized fields.")] = "",
     entity: Annotated[str | None, typer.Option(help="Optional record type filter.")] = None,
+    status: Annotated[str | None, typer.Option(help="Optional status filter.")] = None,
+    account: Annotated[str | None, typer.Option(help="Optional account code filter.")] = None,
+    date_from: Annotated[str | None, typer.Option("--from", help="Start date (YYYY-MM-DD).")] = None,
+    date_to: Annotated[str | None, typer.Option("--to", help="End date (YYYY-MM-DD).")] = None,
     limit: Annotated[int, typer.Option(min=1, max=200)] = 20,
 ) -> None:
-    """Search raw and normalized record fields."""
+    """Search and filter raw and normalized record fields."""
 
     settings = _context(ctx).settings
     try:
+        parsed_from = _parse_iso_date(date_from, "--from")
+        parsed_to = _parse_iso_date(date_to, "--to")
         migrate_database(settings)
         with session_scope(settings) as session:
-            results = search_records(session, query, entity_type=entity, limit=limit)
+            results = search_records(
+                session,
+                query,
+                entity_type=entity,
+                status=status,
+                account_code=account,
+                date_from=parsed_from,
+                date_to=parsed_to,
+                limit=limit,
+            )
     except Exception as exc:  # noqa: BLE001
         _error(str(exc))
-    table = Table(title=f"Search: {query}")
+    title = f"Search: {query}" if query.strip() else "Filtered records"
+    table = Table(title=title)
     for column in ("ID", "Type", "Date", "Description", "Counterparty", "Amount", "External ID", "Status"):
         table.add_column(column, overflow="fold")
     for result in results:
@@ -281,6 +312,88 @@ def records_search(
             result.status,
         )
     console.print(table)
+
+
+@records_app.command("show")
+def records_show(ctx: typer.Context, record_id: int) -> None:
+    """Display full details, raw vs normalized values, and provenance for one record."""
+
+    settings = _context(ctx).settings
+    try:
+        migrate_database(settings)
+        with session_scope(settings) as session:
+            detail = get_record_detail(session, record_id)
+    except Exception as exc:  # noqa: BLE001
+        _error(str(exc))
+    if detail is None:
+        _error(f"Record {record_id} does not exist.")
+
+    info = Table(title=f"Record {detail.id} ({detail.record_type})")
+    info.add_column("Field")
+    info.add_column("Value", overflow="fold")
+    rows = [
+        ("External ID", detail.external_id or ""),
+        ("Occurred on", detail.occurred_on),
+        ("Amount", f"{detail.amount} {detail.currency}"),
+        ("Status", detail.status),
+        ("Duplicate of", str(detail.duplicate_of_id) if detail.duplicate_of_id else ""),
+        ("Account code", detail.account_code or ""),
+        ("Tax code", detail.tax_code or ""),
+        ("Reference", detail.reference or ""),
+        ("Description (raw)", detail.description_raw or ""),
+        ("Description (normalized)", detail.description_normalized or "(not normalized)"),
+        ("Counterparty (raw)", detail.counterparty_raw or ""),
+        ("Counterparty (normalized)", detail.counterparty_normalized or "(not normalized)"),
+    ]
+    for field_name, value in rows:
+        info.add_row(field_name, value)
+    console.print(info)
+
+    if detail.import_source:
+        src = detail.import_source
+        console.print(
+            f"[bold]Import source:[/bold] batch {src['batch_id']} "
+            f"({src['source_name']}, row {src['row_number']}, status={src['validation_status']})"
+        )
+    if detail.journal_lines:
+        jtable = Table(title="Journal lines")
+        for col in ("Entry", "Status", "Account", "Debit", "Credit"):
+            jtable.add_column(col)
+        for line in detail.journal_lines:
+            jtable.add_row(
+                str(line["entry_id"]),
+                line["status"],
+                line["account_code"],
+                line["debit"],
+                line["credit"],
+            )
+        console.print(jtable)
+    if detail.validation_issues:
+        itable = Table(title="Validation issues")
+        for col in ("ID", "Severity", "Code", "Field", "Message"):
+            itable.add_column(col, overflow="fold")
+        for issue in detail.validation_issues:
+            itable.add_row(
+                str(issue["id"]),
+                issue["severity"],
+                issue["code"],
+                issue["field"],
+                issue["message"],
+            )
+        console.print(itable)
+    if detail.proposals:
+        ptable = Table(title="Linked cleanup proposals")
+        for col in ("Proposal ID", "Type", "Role", "Confidence", "Status"):
+            ptable.add_column(col)
+        for prop in detail.proposals:
+            ptable.add_row(
+                str(prop["proposal_id"]),
+                prop["proposal_type"],
+                prop["role"],
+                f"{prop['confidence']}%",
+                prop["status"],
+            )
+        console.print(ptable)
 
 
 @optimize_app.command("scan")
@@ -305,13 +418,7 @@ def optimize_scan(
     )
 
 
-@optimize_app.command("list")
-def optimize_list(
-    ctx: typer.Context,
-    status: Annotated[str | None, typer.Option(help="Proposal status to show; omit for all.")] = "pending",
-) -> None:
-    """List cleanup proposals without applying them."""
-
+def _render_proposals(ctx: typer.Context, status: str | None) -> None:
     settings = _context(ctx).settings
     try:
         migrate_database(settings)
@@ -331,6 +438,26 @@ def optimize_list(
             proposal.status,
         )
     console.print(table)
+
+
+@optimize_app.command("list")
+def optimize_list(
+    ctx: typer.Context,
+    status: Annotated[str | None, typer.Option(help="Proposal status to show; omit for all.")] = "pending",
+) -> None:
+    """List cleanup proposals without applying them."""
+
+    _render_proposals(ctx, status=status)
+
+
+@optimize_app.command("proposals")
+def optimize_proposals(
+    ctx: typer.Context,
+    status: Annotated[str | None, typer.Option(help="Proposal status to show; omit for all.")] = "pending",
+) -> None:
+    """Alias for `optimize list` to view cleanup proposals."""
+
+    _render_proposals(ctx, status=status)
 
 
 @optimize_app.command("show")
