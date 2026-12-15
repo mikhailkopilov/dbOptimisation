@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "online-shop-accounting"
+version = "0.1.0"
+description = "A local terminal MVP for cleaning German online-shop accounting data."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{name = "Mike"}]
+dependencies = [
+    "alembic>=1.13,<2",
+    "Faker>=25,<38",
+    "openpyxl>=3.1,<4",
+    "pydantic>=2.7,<3",
+    "rapidfuzz>=3.9,<4",
+    "rich>=13.7,<15",
+    "SQLAlchemy>=2.0,<2.1",
+    "typer>=0.12,<0.16",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2,<9",
+    "ruff>=0.5,<1",
+]
+
+[project.scripts]
+accounting = "accounting_db.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
