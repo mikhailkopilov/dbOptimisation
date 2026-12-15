@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from openpyxl import Workbook
@@ -60,6 +61,9 @@ def export_cleaned_data(session: Session, output_path: Path, force: bool = False
             "Tax code",
             "Account code",
             "Reference",
+            "Related group",
+            "Original description",
+            "Original counterparty",
             "Source row ID",
         ],
         [
@@ -74,6 +78,9 @@ def export_cleaned_data(session: Session, output_path: Path, force: bool = False
                 record.tax_code,
                 record.account_code,
                 record.reference,
+                record.related_group_key,
+                record.description_raw,
+                record.counterparty_raw,
                 record.import_row_id,
             ]
             for record in records
@@ -118,7 +125,7 @@ def export_cleaned_data(session: Session, output_path: Path, force: bool = False
                 event.entity_type,
                 event.entity_id,
                 event.proposal_id,
-                str(event.details),
+                json.dumps(event.details, sort_keys=True),
             ]
             for event in events
         ],

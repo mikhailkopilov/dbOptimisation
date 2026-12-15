@@ -20,6 +20,7 @@ from accounting_db.services.optimizer import (
     get_proposal,
     list_proposals,
     reject_proposal,
+    rollback_proposal,
     scan,
 )
 from accounting_db.services.reporting import (
@@ -337,6 +338,7 @@ def records_show(ctx: typer.Context, record_id: int) -> None:
         ("Amount", f"{detail.amount} {detail.currency}"),
         ("Status", detail.status),
         ("Duplicate of", str(detail.duplicate_of_id) if detail.duplicate_of_id else ""),
+        ("Related group", detail.related_group_key or ""),
         ("Account code", detail.account_code or ""),
         ("Tax code", detail.tax_code or ""),
         ("Reference", detail.reference or ""),
@@ -506,7 +508,7 @@ def optimize_apply(
     proposal_id: int,
     yes: Annotated[bool, typer.Option("--yes", help="Confirm the review-required change.")] = False,
 ) -> None:
-    """Apply a reviewed duplicate marker; source data and amounts stay untouched."""
+    """Apply a reviewed cleanup proposal; raw source data and amounts stay untouched."""
 
     if not yes:
         _error("Applying a proposal requires explicit confirmation with --yes.")
@@ -518,6 +520,27 @@ def optimize_apply(
     except Exception as exc:  # noqa: BLE001
         _error(str(exc))
     console.print(f"[green]Applied proposal {proposal.id}.[/green] Original source data remains retained.")
+
+
+@optimize_app.command("rollback")
+def optimize_rollback(
+    ctx: typer.Context,
+    proposal_id: int,
+    yes: Annotated[bool, typer.Option("--yes", help="Confirm rolling back the applied proposal.")] = False,
+    reason: Annotated[str | None, typer.Option(help="Optional rollback reason.")] = None,
+) -> None:
+    """Roll back an applied cleanup proposal using its recorded audit snapshot."""
+
+    if not yes:
+        _error("Rolling back a proposal requires explicit confirmation with --yes.")
+    settings = _context(ctx).settings
+    try:
+        migrate_database(settings)
+        with session_scope(settings) as session:
+            proposal = rollback_proposal(session, proposal_id, reason=reason)
+    except Exception as exc:  # noqa: BLE001
+        _error(str(exc))
+    console.print(f"[yellow]Rolled back proposal {proposal.id}.[/yellow] Pre-apply values restored.")
 
 
 @optimize_app.command("reject")

@@ -599,22 +599,107 @@ def list_proposals(session: Session, status: str | None = "pending") -> list[Cle
 
 
 def apply_proposal(session: Session, proposal_id: int) -> CleanupProposal:
-    """Mark a proposed duplicate without deleting or altering any source data."""
+    """Apply an approved cleanup proposal reversibly without altering raw source data."""
 
     proposal = get_proposal(session, proposal_id)
     if proposal is None:
         raise ValueError(f"Proposal {proposal_id} does not exist.")
     if proposal.status != "pending":
         raise ValueError(f"Proposal {proposal_id} is already {proposal.status}.")
-    if proposal.proposed_change.get("action") != "mark_duplicate":
-        raise ValueError("This MVP can only apply duplicate-marking proposals.")
-    keep_id = int(proposal.proposed_change["keep_record_id"])
-    duplicate_id = int(proposal.proposed_change["duplicate_record_id"])
-    duplicate = session.get(AccountingRecord, duplicate_id)
-    if duplicate is None:
-        raise ValueError("The proposed duplicate record no longer exists.")
-    duplicate.duplicate_of_id = keep_id
-    duplicate.status = "merged_duplicate"
+
+    action = proposal.proposed_change.get("action")
+    before_state: list[dict[str, object]] = []
+    details: dict[str, object] = {"action": action}
+
+    if action == "mark_duplicate":
+        keep_id = int(proposal.proposed_change["keep_record_id"])
+        duplicate_id = int(proposal.proposed_change["duplicate_record_id"])
+        duplicate = session.get(AccountingRecord, duplicate_id)
+        if duplicate is None:
+            raise ValueError("The proposed duplicate record no longer exists.")
+        before_state.append(
+            {
+                "record_id": duplicate.id,
+                "duplicate_of_id": duplicate.duplicate_of_id,
+                "status": duplicate.status,
+            }
+        )
+        duplicate.duplicate_of_id = keep_id
+        duplicate.status = "merged_duplicate"
+        details.update(
+            {
+                "keep_record_id": keep_id,
+                "duplicate_record_id": duplicate_id,
+                "effect": "Marked as duplicate; original source and amounts retained.",
+            }
+        )
+    elif action == "unify_counterparty_alias":
+        canonical_name = str(proposal.proposed_change["canonical_name"])
+        target_ids = [int(rid) for rid in proposal.proposed_change["target_record_ids"]]
+        for record_id in target_ids:
+            record = session.get(AccountingRecord, record_id)
+            if record is None:
+                continue
+            before_state.append(
+                {
+                    "record_id": record.id,
+                    "counterparty_normalized": record.counterparty_normalized,
+                }
+            )
+            record.counterparty_normalized = canonical_name
+        details.update(
+            {
+                "canonical_name": canonical_name,
+                "updated_record_ids": [item["record_id"] for item in before_state],
+                "effect": "Unified counterparty_normalized; raw counterparty values retained.",
+            }
+        )
+    elif action == "unify_description_label":
+        canonical_description = str(proposal.proposed_change["canonical_description"])
+        target_ids = [int(rid) for rid in proposal.proposed_change["target_record_ids"]]
+        for record_id in target_ids:
+            record = session.get(AccountingRecord, record_id)
+            if record is None:
+                continue
+            before_state.append(
+                {
+                    "record_id": record.id,
+                    "description_normalized": record.description_normalized,
+                }
+            )
+            record.description_normalized = canonical_description
+        details.update(
+            {
+                "canonical_description": canonical_description,
+                "updated_record_ids": [item["record_id"] for item in before_state],
+                "effect": "Unified description_normalized; raw descriptions retained.",
+            }
+        )
+    elif action == "group_related_records":
+        group_key = str(proposal.proposed_change["group_key"])
+        record_ids = [int(rid) for rid in proposal.proposed_change["record_ids"]]
+        for record_id in record_ids:
+            record = session.get(AccountingRecord, record_id)
+            if record is None:
+                continue
+            before_state.append(
+                {
+                    "record_id": record.id,
+                    "related_group_key": record.related_group_key,
+                }
+            )
+            record.related_group_key = group_key
+        details.update(
+            {
+                "group_key": group_key,
+                "grouped_record_ids": [item["record_id"] for item in before_state],
+                "effect": "Linked related records under shared group key without altering amounts.",
+            }
+        )
+    else:
+        raise ValueError(f"Unsupported proposal action: {action!r}.")
+
+    details["before_state"] = before_state
     proposal.status = "applied"
     proposal.reviewed_at = datetime.now(timezone.utc)
     session.add(
@@ -623,10 +708,68 @@ def apply_proposal(session: Session, proposal_id: int) -> CleanupProposal:
             entity_type="cleanup_proposal",
             entity_id=proposal.id,
             proposal_id=proposal.id,
+            details=details,
+        )
+    )
+    return proposal
+
+
+def rollback_proposal(
+    session: Session, proposal_id: int, reason: str | None = None
+) -> CleanupProposal:
+    """Revert an applied proposal using its recorded audit snapshot."""
+
+    proposal = get_proposal(session, proposal_id)
+    if proposal is None:
+        raise ValueError(f"Proposal {proposal_id} does not exist.")
+    if proposal.status != "applied":
+        raise ValueError(
+            f"Proposal {proposal_id} cannot be rolled back from status {proposal.status!r}."
+        )
+
+    apply_event = session.scalar(
+        select(AuditEvent)
+        .where(
+            AuditEvent.proposal_id == proposal.id,
+            AuditEvent.event_type == "proposal_applied",
+        )
+        .order_by(AuditEvent.id.desc())
+        .limit(1)
+    )
+    if apply_event is None or "before_state" not in apply_event.details:
+        raise ValueError(f"No reversible audit snapshot found for proposal {proposal_id}.")
+
+    before_state = apply_event.details["before_state"]
+    restored_ids: list[int] = []
+    for snapshot in before_state:
+        record = session.get(AccountingRecord, int(snapshot["record_id"]))
+        if record is None:
+            continue
+        for field_name in (
+            "duplicate_of_id",
+            "status",
+            "counterparty_normalized",
+            "description_normalized",
+            "related_group_key",
+        ):
+            if field_name in snapshot:
+                setattr(record, field_name, snapshot[field_name])
+        restored_ids.append(record.id)
+
+    proposal.status = "rolled_back"
+    proposal.reviewed_at = datetime.now(timezone.utc)
+    if reason:
+        proposal.review_reason = reason
+    session.add(
+        AuditEvent(
+            event_type="proposal_rolled_back",
+            entity_type="cleanup_proposal",
+            entity_id=proposal.id,
+            proposal_id=proposal.id,
             details={
-                "keep_record_id": keep_id,
-                "duplicate_record_id": duplicate_id,
-                "effect": "Marked as duplicate; original source and amounts retained.",
+                "action": apply_event.details.get("action"),
+                "restored_record_ids": restored_ids,
+                "reason": reason or "No reason provided.",
             },
         )
     )

@@ -57,6 +57,7 @@ class RecordDetail:
     reference: str | None
     status: str
     duplicate_of_id: int | None
+    related_group_key: str | None = None
     import_source: dict[str, Any] | None = None
     journal_lines: list[dict[str, Any]] = field(default_factory=list)
     validation_issues: list[dict[str, Any]] = field(default_factory=list)
@@ -245,6 +246,7 @@ def get_record_detail(session: Session, record_id: int) -> RecordDetail | None:
         reference=record.reference,
         status=record.status,
         duplicate_of_id=record.duplicate_of_id,
+        related_group_key=record.related_group_key,
         import_source=import_source,
         journal_lines=journal_lines,
         validation_issues=issue_dicts,
