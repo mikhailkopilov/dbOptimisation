@@ -111,74 +111,126 @@ def seed(
     )
 
 
-def _import_file(ctx: typer.Context, source_type: str, file_path: Path) -> None:
+def _import_file(
+    ctx: typer.Context,
+    source_type: str,
+    file_path: Path,
+    sheet_name: str | None = None,
+) -> None:
     settings = _context(ctx).settings
     try:
         migrate_database(settings)
         with session_scope(settings) as session:
-            result = import_spreadsheet(session, source_type, file_path)
+            result = import_spreadsheet(session, source_type, file_path, sheet_name=sheet_name)
     except Exception as exc:  # noqa: BLE001
         _error(str(exc))
     console.print(
         f"[green]Imported batch {result.batch_id}:[/green] {result.records_created}/{result.rows_read} "
         f"records created, {result.errors} errors, {result.warnings} warnings."
     )
+    if result.issues:
+        table = Table(title=f"Import validation issues (batch {result.batch_id})")
+        for column in ("Row", "Severity", "Code", "Field", "Message"):
+            table.add_column(column, overflow="fold")
+        for issue in result.issues[:50]:
+            table.add_row(
+                str(issue.row_number),
+                issue.severity,
+                issue.code,
+                issue.field_name or "",
+                issue.message,
+            )
+        console.print(table)
+        if len(result.issues) > 50:
+            console.print(f"... and {len(result.issues) - 50} more issues (run `report data-quality`).")
 
 
 @import_app.command("sales")
-def import_sales(ctx: typer.Context, file_path: Path) -> None:
+def import_sales(
+    ctx: typer.Context,
+    file_path: Path,
+    sheet: Annotated[str | None, typer.Option("--sheet", help="Optional worksheet name for XLSX files.")] = None,
+) -> None:
     """Import sales CSV/XLSX data."""
 
-    _import_file(ctx, "sales", file_path)
+    _import_file(ctx, "sales", file_path, sheet_name=sheet)
 
 
 @import_app.command("expenses")
-def import_expenses(ctx: typer.Context, file_path: Path) -> None:
+def import_expenses(
+    ctx: typer.Context,
+    file_path: Path,
+    sheet: Annotated[str | None, typer.Option("--sheet", help="Optional worksheet name for XLSX files.")] = None,
+) -> None:
     """Import expense CSV/XLSX data."""
 
-    _import_file(ctx, "expenses", file_path)
+    _import_file(ctx, "expenses", file_path, sheet_name=sheet)
 
 
 @import_app.command("payroll")
-def import_payroll(ctx: typer.Context, file_path: Path) -> None:
+def import_payroll(
+    ctx: typer.Context,
+    file_path: Path,
+    sheet: Annotated[str | None, typer.Option("--sheet", help="Optional worksheet name for XLSX files.")] = None,
+) -> None:
     """Import payroll CSV/XLSX data."""
 
-    _import_file(ctx, "payroll", file_path)
+    _import_file(ctx, "payroll", file_path, sheet_name=sheet)
 
 
 @import_app.command("vat")
-def import_vat(ctx: typer.Context, file_path: Path) -> None:
+def import_vat(
+    ctx: typer.Context,
+    file_path: Path,
+    sheet: Annotated[str | None, typer.Option("--sheet", help="Optional worksheet name for XLSX files.")] = None,
+) -> None:
     """Import VAT CSV/XLSX data."""
 
-    _import_file(ctx, "vat", file_path)
+    _import_file(ctx, "vat", file_path, sheet_name=sheet)
 
 
 @import_app.command("inventory")
-def import_inventory(ctx: typer.Context, file_path: Path) -> None:
+def import_inventory(
+    ctx: typer.Context,
+    file_path: Path,
+    sheet: Annotated[str | None, typer.Option("--sheet", help="Optional worksheet name for XLSX files.")] = None,
+) -> None:
     """Import inventory CSV/XLSX data."""
 
-    _import_file(ctx, "inventory", file_path)
+    _import_file(ctx, "inventory", file_path, sheet_name=sheet)
 
 
 @import_app.command("refunds")
-def import_refunds(ctx: typer.Context, file_path: Path) -> None:
+def import_refunds(
+    ctx: typer.Context,
+    file_path: Path,
+    sheet: Annotated[str | None, typer.Option("--sheet", help="Optional worksheet name for XLSX files.")] = None,
+) -> None:
     """Import refund CSV/XLSX data."""
 
-    _import_file(ctx, "refunds", file_path)
+    _import_file(ctx, "refunds", file_path, sheet_name=sheet)
 
 
 @import_app.command("accounts")
-def import_accounts(ctx: typer.Context, file_path: Path) -> None:
+def import_accounts(
+    ctx: typer.Context,
+    file_path: Path,
+    sheet: Annotated[str | None, typer.Option("--sheet", help="Optional worksheet name for XLSX files.")] = None,
+) -> None:
     """Import chart-of-accounts CSV/XLSX data."""
 
-    _import_file(ctx, "accounts", file_path)
+    _import_file(ctx, "accounts", file_path, sheet_name=sheet)
 
 
 @import_app.command("products")
-def import_products(ctx: typer.Context, file_path: Path) -> None:
+def import_products(
+    ctx: typer.Context,
+    file_path: Path,
+    sheet: Annotated[str | None, typer.Option("--sheet", help="Optional worksheet name for XLSX files.")] = None,
+) -> None:
     """Import product reference CSV/XLSX data."""
 
-    _import_file(ctx, "products", file_path)
+    _import_file(ctx, "products", file_path, sheet_name=sheet)
 
 
 @app.command()
