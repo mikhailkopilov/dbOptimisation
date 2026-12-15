@@ -413,8 +413,11 @@ def optimize_scan(
     console.print(
         "[green]Scan complete:[/green] "
         f"{result['records_scanned']} records, {result['automatic_normalizations']} safe normalizations, "
-        f"{result['exact_duplicate_proposals']} exact proposals, "
-        f"{result['possible_duplicate_proposals']} possible proposals."
+        f"{result['exact_duplicate_proposals']} exact duplicates, "
+        f"{result['possible_duplicate_proposals']} near duplicates, "
+        f"{result['alias_group_proposals']} alias groups, "
+        f"{result['canonical_description_proposals']} description labels, "
+        f"{result['related_record_group_proposals']} related-record groups."
     )
 
 

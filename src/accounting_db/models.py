@@ -169,6 +169,7 @@ class AccountingRecord(Base, TimestampMixin):
     duplicate_of_id: Mapped[int | None] = mapped_column(
         ForeignKey("accounting_records.id"), nullable=True, index=True
     )
+    related_group_key: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
 
     import_row: Mapped[ImportRow | None] = relationship(back_populates="records")
     duplicate_of: Mapped[AccountingRecord | None] = relationship(
