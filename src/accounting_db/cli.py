@@ -102,7 +102,7 @@ def seed(
     try:
         migrate_database(settings)
         with session_scope(settings) as session:
-            result = seed_database(session, months=months)
+            result = seed_database(session, months=months, demo_seed=settings.demo_seed)
     except Exception as exc:  # noqa: BLE001
         _error(str(exc))
     console.print(

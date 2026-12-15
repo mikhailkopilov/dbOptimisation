@@ -115,3 +115,12 @@ def test_reference_imports_create_accounts_and_products(settings, tmp_path):
         assert session.scalar(select(AccountingRecord).where(AccountingRecord.external_id == "P-001")) is None
         assert session.scalar(select(Account).where(Account.code == "TEST_BANK")) is not None
         assert session.scalar(select(Product).where(Product.sku == "TEST-SKU")) is not None
+
+
+def test_seed_uses_canonical_record_types_and_creates_cleanup_cases(seeded_settings):
+    with session_scope(seeded_settings) as session:
+        record_types = set(session.scalars(select(AccountingRecord.record_type)).all())
+        assert record_types == {"sales", "expenses", "inventory", "refunds", "payroll"}
+        result = scan(session)
+        assert result["exact_duplicate_proposals"] == 1
+        assert result["possible_duplicate_proposals"] == 1
