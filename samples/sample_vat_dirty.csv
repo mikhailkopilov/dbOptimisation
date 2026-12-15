@@ -1,0 +1,4 @@
+external_id,date,description,counterparty,amount,currency,tax_code,account_code,reference,taxable_amount,tax_amount,vat_period
+SAMP-VAT-001,2026-12-15,Q4 demo VAT summary,Finanzamt Demo,380.00,EUR,DEMO_VAT_STANDARD,VAT_OUTPUT,UST-SAMP-Q4,2000.00,380.00,2026-Q4
+SAMP-VAT-WARN,2026-12-16,Reduced rate rounding check,Finanzamt Demo,100.00,EUR,DEMO_VAT_REDUCED,VAT_OUTPUT,UST-SAMP-W,1000.00,100.00,2026-12
+SAMP-VAT-BAD,2026-12-17,Invalid VAT period row,Finanzamt Demo,19.00,EUR,DEMO_VAT_STANDARD,VAT_OUTPUT,UST-SAMP-B,100.00,19.00,2026-Q9

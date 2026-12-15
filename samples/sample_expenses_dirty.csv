@@ -1,0 +1,6 @@
+external_id,date,description,counterparty,amount,currency,tax_code,account_code,reference
+SAMP-EXP-001,2026-12-06,  Thermal   shipping labels ,  NORDHANDEL  GMBH ,"-29,90",EUR,DEMO_INPUT_VAT,OPERATING_EXPENSES,LBL-2026-12
+SAMP-EXP-002,2026-12-06,Thermal shipping labels,Nordhandel GmbH,-29.90,EUR,DEMO_INPUT_VAT,OPERATING_EXPENSES,LBL-2026-12
+SAMP-EXP-003,07.12.2026,Parcel pickup surcharge,Paket Express GmbH,-14.50,EUR,DEMO_INPUT_VAT,OPERATING_EXPENSES,N/A
+SAMP-EXP-BAD-DATE,31-12-2026,Invalid date format row,Nordhandel GmbH,-10.00,EUR,DEMO_INPUT_VAT,OPERATING_EXPENSES,BAD-DATE
+SAMP-EXP-MISSING,2026-12-08,,Nordhandel GmbH,-15.00,EUR,DEMO_INPUT_VAT,OPERATING_EXPENSES,NO-DESC

@@ -1,0 +1,4 @@
+external_id,date,description,counterparty,amount,currency,tax_code,account_code,reference,employee_external_id,gross_pay,deductions,employer_contributions,net_pay
+SAMP-PAY-001,2026-12-28,December demo payroll - Jonas Muster,Jonas Muster,-2400.00,EUR,,PAYROLL_EXPENSE,PAYRUN-SAMP-12,E-002,3200.00,800.00,640.00,2400.00
+SAMP-PAY-WARN,2026-12-28,Bonus adjustment payroll,Lea Beispiel,-2350.00,EUR,,PAYROLL_EXPENSE,PAYRUN-SAMP-12W,E-001,3000.00,800.00,600.00,2200.00
+SAMP-PAY-BAD,2026-12-28,Mismatched payroll net row,Jonas Muster,-1900.00,EUR,,PAYROLL_EXPENSE,PAYRUN-SAMP-12B,E-002,3200.00,800.00,640.00,1900.00
